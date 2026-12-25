@@ -86,6 +86,11 @@ void IphoneBridge::tick(int64_t nowMs) {
     switch (e.kind) {
       case ble::IphoneEvent::Kind::Phone: onPhone(e); break;
       case ble::IphoneEvent::Kind::Notification: onNotification(e.notification, nowMs); break;
+      case ble::IphoneEvent::Kind::Time: {
+        const long long unixMs = ble::cts::unixMs(e.time);
+        if (unixMs >= 0 && options_.phoneTime) options_.phoneTime(unixMs);
+        break;
+      }
       case ble::IphoneEvent::Kind::Music:
         track_ = e.music;
         track_.elapsedAtMs = nowMs;

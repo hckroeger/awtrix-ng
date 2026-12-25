@@ -30,6 +30,8 @@ class IphoneBridge {
     std::string path;
     std::function<long long()> unixTime;
     std::function<void(const std::string&)> log;
+    // The phone's time as Unix milliseconds, each time the phone has been asked for it.
+    std::function<void(long long unixMs)> phoneTime;
   };
 
   // Reads the file and hands the link what it says. covers may be null.

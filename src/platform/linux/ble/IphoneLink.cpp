@@ -86,6 +86,7 @@ void IphoneLink::tick(int64_t nowMs) {
     relinkAt_ = -1;
     if (enabled_ && state_ == IphoneState::Waiting) link(central_);
   }
+  if (timeAt_ >= 0 && nowMs >= timeAt_ && state_ == IphoneState::Ready) readTime();
 }
 
 IphoneStatus IphoneLink::status() const {
@@ -105,7 +106,8 @@ void IphoneLink::stopAll() {
   advertId_ = 0;
   advertiseAt_ = -1;
   relinkAt_ = -1;
-  connId_ = dataId_ = noticeId_ = updateId_ = trackSetupId_ = playerSetupId_ = nameId_ = 0;
+  connId_ = dataId_ = noticeId_ = updateId_ = trackSetupId_ = playerSetupId_ = nameId_ = timeId_ = 0;
+  timeAt_ = -1;
   pending_.clear();
   finishRequest();
 }
@@ -203,7 +205,34 @@ void IphoneLink::ready() {
     nameId_ = next();
     if (isFailure(call("read", target("1800", "2a00"), nameId_))) remember("");
   }
+  readTime();
   request();
+}
+
+// The phone's clock, on every connection and once an hour after: a clock away from any network has
+// no other source of the time.
+void IphoneLink::readTime() {
+  timeAt_ = now_ + kTimeRetryMs;
+  timeId_ = next();
+  if (isFailure(call("read", target(cts::kService, cts::kCurrentTime), timeId_))) {
+    timeId_ = 0;
+    if (log_ && !timeFailed_) log_("iphone: offers no time");
+    timeFailed_ = true;
+  }
+}
+
+void IphoneLink::onTime(const BleEvent& e, const std::string& error) {
+  Bytes value;
+  IphoneEvent out;
+  out.kind = IphoneEvent::Kind::Time;
+  if (!error.empty() || !fromHex(api::memberText(e.json, "data"), value) || !cts::parse(value, out.time)) {
+    if (log_ && !timeFailed_) log_("iphone: cannot read the time" + (error.empty() ? std::string() : ": " + error));
+    timeFailed_ = true;
+    return;
+  }
+  timeFailed_ = false;
+  timeAt_ = now_ + kTimeEveryMs;
+  emit(std::move(out));
 }
 
 void IphoneLink::remember(const std::string& name) {
@@ -231,7 +260,8 @@ void IphoneLink::lost(const std::string& why) {
 
 void IphoneLink::release() {
   if (connId_) call("disconnect", "{\"conn\":" + std::to_string(connId_) + "}", 0);
-  connId_ = dataId_ = noticeId_ = updateId_ = trackSetupId_ = playerSetupId_ = nameId_ = 0;
+  connId_ = dataId_ = noticeId_ = updateId_ = trackSetupId_ = playerSetupId_ = nameId_ = timeId_ = 0;
+  timeAt_ = -1;
   pending_.clear();
   finishRequest();
 }
@@ -269,6 +299,11 @@ void IphoneLink::handle(const BleEvent& e) {
     else trackSetupId_ = 0;
     if (!error.empty()) lost(error);
     else if (last) ready();
+    return;
+  }
+  if (e.id == timeId_ && timeId_) {
+    timeId_ = 0;
+    onTime(e, error);
     return;
   }
   if (e.id == nameId_ && nameId_) {

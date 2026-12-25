@@ -145,6 +145,8 @@ MessageType typeFromName(std::string_view name) {
   if (name == "reboot") return MessageType::Reboot;
   if (name == "factoryReset") return MessageType::FactoryReset;
   if (name == "setupAccessPoint") return MessageType::SetupAccessPoint;
+  if (name == "offline") return MessageType::Offline;
+  if (name == "clock") return MessageType::Clock;
   if (name == "wifiScan") return MessageType::WifiScan;
   if (name == "wifiScanResult") return MessageType::WifiScanResult;
   if (name == "updateReady") return MessageType::UpdateReady;
@@ -330,6 +332,22 @@ std::string encodeSetupAccessPoint() {
   return finish(json, out);
 }
 
+std::string encodeOffline() {
+  std::string out;
+  api::JsonWriter json(out);
+  begin(json, "offline");
+  return finish(json, out);
+}
+
+std::string encodeClock(long long unixMs) {
+  if (unixMs < kMinClockUnixMs || unixMs > kMaxClockUnixMs) return std::string();
+  std::string out;
+  api::JsonWriter json(out);
+  begin(json, "clock");
+  json.member("unixMs", unixMs);
+  return finish(json, out);
+}
+
 std::string encodeWifiScan() {
   std::string out;
   api::JsonWriter json(out);
@@ -473,8 +491,15 @@ bool decodeSupervisorMessage(std::string_view datagram, SupervisorMessage& out) 
     case MessageType::Reboot:
     case MessageType::FactoryReset:
     case MessageType::SetupAccessPoint:
+    case MessageType::Offline:
     case MessageType::WifiScan:
       break;
+    case MessageType::Clock: {
+      const api::JsonReader at = field("unixMs");
+      ok = at.isInteger() && at.asLong(message.clockUnixMs) && message.clockUnixMs >= kMinClockUnixMs &&
+           message.clockUnixMs <= kMaxClockUnixMs;
+      break;
+    }
     case MessageType::WifiScanResult:
       ok = readNetworks(field("networks"), message.networks);
       break;

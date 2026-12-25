@@ -78,12 +78,16 @@ class WifiControl {
   virtual void scan(ScanDone done) = 0;
   // The setup access point now, with the saved network kept.
   virtual void openSetupAccessPoint() = 0;
+  // Close the setup access point and stay offline; the saved network is tried again now and then.
+  virtual void goOffline() = 0;
 };
 
 class TimeControl {
  public:
   virtual ~TimeControl() = default;
   virtual void setServer(const std::string& server) = 0;
+  // A paired phone's time, taken only while no time server has answered.
+  virtual void offerClock(long long unixMs) = 0;
 };
 
 class HostnameControl {

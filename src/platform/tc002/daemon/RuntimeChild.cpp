@@ -434,6 +434,13 @@ void RuntimeChild::dispatch(const std::string& datagram, int64_t nowMs) {
       Log::line("runtime", "select held during the intro: setup access point");
       if (links_.wifi) links_.wifi->openSetupAccessPoint();
       break;
+    case MessageType::Offline:
+      Log::line("runtime", "button pressed on the setup screen: offline");
+      if (links_.wifi) links_.wifi->goOffline();
+      break;
+    case MessageType::Clock:
+      if (links_.time) links_.time->offerClock(message.clockUnixMs);
+      break;
     case MessageType::WifiScan:
       requestScan();
       break;

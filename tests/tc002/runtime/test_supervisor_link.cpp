@@ -339,6 +339,54 @@ void runtimeState() {
   require(rt.wifiRssi == 0 && rt.wifi.endpoint.empty(), "no signal while disconnected");
   require(!supervision.networkConnected(), "a lost connection is reported");
 }
+
+void offline() {
+  int ends[2];
+  require(::socketpair(AF_UNIX, SOCK_SEQPACKET, 0, ends) == 0, "channel");
+  sound::AudioRouter audio;
+  NullDisplay display;
+  NullSystem system;
+  CoreEngine engine(audio, display, system);
+  LinuxBoard board(52, 16);
+  DeviceConfig config;
+  config.wifiSsid = "Home";
+  SupervisedPageClock clock;
+  SupervisorLink link;
+  std::string error;
+  require(link.open(ends[0], error), error.c_str());
+  SupervisedRuntime supervision(link, engine, board, config, clock);
+  const RuntimeState& rt = engine.state().runtime();
+  tc002::SupervisorMessage message;
+  message.type = tc002::MessageType::Network;
+  const auto apply = [&](tc002::WifiLink to, const char* address = "") {
+    message.network.link = to;
+    message.network.ipv4 = address;
+    supervision.apply(message);
+  };
+  apply(tc002::WifiLink::Connecting);
+  require(!supervision.goOffline(), "without the setup screen there is nothing to leave");
+  apply(tc002::WifiLink::AccessPoint);
+  require(supervision.accessPoint() && supervision.goOffline(), "a key leaves the setup screen");
+  char buffer[256];
+  const ssize_t size = ::recv(ends[1], buffer, sizeof buffer, MSG_DONTWAIT);
+  require(size > 0 && std::string(buffer, static_cast<std::size_t>(size)) == tc002::encodeOffline(),
+          "the supervisor is told");
+  require(!supervision.accessPoint() && !rt.wifi.enabled && !supervision.goOffline(),
+          "the apps run at once, without the red dot");
+  apply(tc002::WifiLink::Disconnected);
+  apply(tc002::WifiLink::Connecting);
+  require(!supervision.accessPoint() && !rt.wifi.enabled, "a try of the saved network changes nothing");
+  apply(tc002::WifiLink::Connected, "192.0.2.7");
+  require(supervision.networkConnected() && rt.wifi.enabled, "back on the network");
+  apply(tc002::WifiLink::Disconnected);
+  require(rt.wifi.enabled, "a later loss shows the dot again");
+  apply(tc002::WifiLink::AccessPoint);
+  require(supervision.accessPoint() && supervision.goOffline(), "offline again");
+  apply(tc002::WifiLink::Connecting);
+  apply(tc002::WifiLink::AccessPoint);
+  require(supervision.accessPoint(), "a setup access point that opens after all is shown");
+  ::close(ends[1]);
+}
 }
 
 int main() {
@@ -350,6 +398,7 @@ int main() {
   configuration();
   association();
   runtimeState();
+  offline();
   std::puts("supervisor link: ok");
   return 0;
 }

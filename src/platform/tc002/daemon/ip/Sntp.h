@@ -79,6 +79,9 @@ class SntpClient {
   void setServer(const std::string& server, int64_t nowMs);
   void setFallbackServers(const std::vector<uint32_t>& servers);
   void setOnline(bool online, int64_t nowMs);
+  // Sets the clock from a source other than a time server, as a paired phone is. A server that has
+  // answered since start is better and keeps the clock.
+  void offer(int64_t unixNs);
   bool synchronized() const { return synchronized_; }
   const std::string& server() const { return server_; }
 
@@ -111,6 +114,7 @@ class SntpClient {
   std::vector<uint32_t> fallback_;
   bool online_ = false;
   bool synchronized_ = false;
+  bool serverAnswered_ = false;
   Phase phase_ = Phase::Waiting;
   int64_t nextAttemptMs_ = -1;
   int64_t deadlineMs_ = -1;

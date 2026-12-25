@@ -288,6 +288,55 @@ void linkComesUp() {
   check(p.link->status().state == IphoneState::Off && p.radio.adverts.empty(), "disabled, it stops advertising");
 }
 
+void phoneTime() {
+  cts::LocalTime t;
+  const Bytes value{0xea, 0x07, 12, 25, 15, 9, 7, 5, 128, 0};
+  check(cts::parse(value, t) && t.year == 2026 && t.month == 12 && t.day == 25 && t.hour == 15 && t.minute == 9 &&
+            t.second == 7 && t.millisecond == 500, "the current time reads");
+  check(!cts::parse(Bytes(10, 0), t) && !cts::parse(Bytes{0xea, 0x07, 12, 25}, t) &&
+            !cts::parse(Bytes{0xea, 0x07, 13, 25, 15, 9, 7, 5, 0, 0}, t), "an unset, short or impossible one is refused");
+  ::setenv("TZ", "CET-1CEST,M3.5.0,M10.5.0/3", 1);
+  ::tzset();
+  cts::parse(value, t);
+  check(cts::unixMs(t) == 1798207747500LL, "winter time to Unix time");
+  t.month = 7;
+  check(cts::unixMs(t) == 1784984947500LL, "summer time to Unix time");
+
+  Phone p;
+  std::vector<uint16_t> handles;
+  p.radio.peerDb.addService(uuid(cts::kService), {{uuid(cts::kCurrentTime), att::kPropRead, true, value, {}}}, handles);
+  p.radio.peerDb.drain();
+  p.enable();
+  p.connect(7, p.address);
+  const auto times = [&] {
+    std::vector<cts::LocalTime> out;
+    for (const IphoneEvent& e : p.events())
+      if (e.kind == IphoneEvent::Kind::Time) out.push_back(e.time);
+    return out;
+  };
+  auto got = times();
+  check(got.size() == 1 && got[0].minute == 9, "the time is read once the link is ready");
+  p.now += IphoneLink::kTimeEveryMs - 1000;
+  p.step();
+  check(times().empty(), "not again within the hour");
+  p.now += 1000;
+  p.step();
+  check(times().size() == 1, "then again");
+  p.radio.events.disconnected(7);
+  p.step();
+  p.connect(8, p.address);
+  check(times().size() == 1, "and on every new connection");
+
+  Phone without;
+  without.enable();
+  without.connect(7, without.address);
+  without.now += 10 * IphoneLink::kTimeRetryMs;
+  without.step();
+  check(without.link->status().state == IphoneState::Ready &&
+            std::count(without.logs.begin(), without.logs.end(), "iphone: offers no time") == 1,
+        "a phone without the service stays linked, and that is logged once");
+}
+
 // A phone that drops the link while pairing, as the first link does, comes back by itself; a
 // device without the notification service is let go.
 void linkTraps() {
@@ -751,6 +800,7 @@ int main() {
   ancsFormats();
   amsFormats();
   linkComesUp();
+  phoneTime();
   linkTraps();
   payloads();
   covers();

@@ -159,6 +159,14 @@ int main() {
   check(encodeFactoryReset() == "{\"v\":2,\"type\":\"factoryReset\"}", "factory reset wire form");
   check(decodeSupervisorMessage(encodeSetupAccessPoint(), message) && message.type == MessageType::SetupAccessPoint &&
             encodeSetupAccessPoint() == "{\"v\":2,\"type\":\"setupAccessPoint\"}", "setup access point");
+  check(decodeSupervisorMessage(encodeOffline(), message) && message.type == MessageType::Offline && encodeOffline() == "{\"v\":2,\"type\":\"offline\"}",
+        "offline");
+  check(decodeSupervisorMessage(encodeClock(1798207747500LL), message) && message.type == MessageType::Clock &&
+            message.clockUnixMs == 1798207747500LL,
+        "a phone's time");
+  check(encodeClock(0).empty() && encodeClock(kMaxClockUnixMs + 1).empty() &&
+            !decodeSupervisorMessage("{\"v\":2,\"type\":\"clock\",\"unixMs\":5}", message) &&
+            !decodeSupervisorMessage("{\"v\":2,\"type\":\"clock\"}", message), "an implausible time is refused");
   check(decodeSupervisorMessage(encodeWifiScan(), message) && message.type == MessageType::WifiScan, "wifi scan");
   check(encodeWifiScan() == "{\"v\":2,\"type\":\"wifiScan\"}", "wifi scan wire form");
 

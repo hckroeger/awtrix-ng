@@ -40,6 +40,7 @@ constexpr int64_t kMaxBackoffMs = 60000;
 constexpr int64_t kStationAttemptMs = 15000;
 constexpr int64_t kAccessPointRetryMs = 60000;
 constexpr int64_t kAccessPointIdleMs = 30000;
+constexpr int64_t kOfflineRetryMs = 300000;
 constexpr int64_t kProvisionReplyMs = 1000;
 constexpr int64_t kAddressGraceMs = 30000;
 
@@ -259,6 +260,14 @@ void WifiService::beginSupplicant() {
     return;
   }
   if (!system_->interfacePresent()) { beginModules(); return; }
+  if (offline_ && (offlineRetryAt_ < 0 || now_ < offlineRetryAt_)) {
+    unlink(configPath_.c_str());
+    // The Bluetooth controller shares the chip: the interface stays up while nothing uses it.
+    int up = 0;
+    if (!system_->setInterfaceUp(up)) logEvent("wlan0 up failed: %s", std::strerror(up));
+    setStep(Step::Offline);
+    return;
+  }
   if (!haveProfile_) accessPoint_ = true;
   probeHidden_ = !accessPoint_ && scan_.hasResults() && !profileVisible();
   std::string apName = state_.network().hostname;
@@ -306,6 +315,8 @@ void WifiService::openSetupAccessPoint() {
   if (stopping_ || setupRequested_) return;
   logEvent("setup access point requested");
   setupRequested_ = true;
+  offline_ = false;
+  offlineRetryAt_ = -1;
   if (accessPoint_) {
     accessPointRetryAt_ = -1;
     return;
@@ -316,6 +327,30 @@ void WifiService::openSetupAccessPoint() {
   }
   accessPoint_ = true;
   stationDeadline_ = -1;
+  if (step_ == Step::Offline) beginSupplicant();
+}
+
+void WifiService::goOffline() {
+  now_ = system_->nowMs();
+  if (stopping_ || offline_ || joined_ || link_ == WifiLink::Connected || applyProfileAt_ >= 0 || credentialsPending())
+    return;
+  logEvent("offline: setup access point closed%s", haveProfile_ ? ", trying the saved network every 5 minutes" : "");
+  offline_ = true;
+  setupRequested_ = false;
+  if (accessPoint_) restOffline();
+  else offlineRetryAt_ = now_;  // a try of the saved network is under way; it ends in restOffline()
+}
+
+// Ends the supplicant until the next try. Its exit leads through beginSupplicant() to Step::Offline.
+void WifiService::restOffline() {
+  accessPoint_ = false;
+  wantAccessPointClients_ = false;
+  joined_ = false;
+  offlineRetryAt_ = haveProfile_ ? now_ + kOfflineRetryMs : -1;
+  if (haveProfile_) ssid_ = wifi::displaySsid(profile_.ssid);
+  setLink(haveProfile_ ? WifiLink::Disconnected : WifiLink::Unconfigured);
+  stationDeadline_ = addressDeadline_ = accessPointRetryAt_ = accessPointEmptyAt_ = -1;
+  if (step_ == Step::SupplicantRunning) restartSupplicant();
 }
 
 int64_t WifiService::nextAccessPointRetry() const {
@@ -329,10 +364,17 @@ bool WifiService::haveAddress() const {
 
 void WifiService::linkTimers() {
   if (!accessPoint_ && link_ == WifiLink::Connected) {
-    if (haveAddress()) { addressDeadline_ = -1; joined_ = true; }
+    if (haveAddress()) {
+      addressDeadline_ = -1;
+      joined_ = true;
+      if (offline_) logEvent("offline ended: joined the saved network");
+      offline_ = false;
+      offlineRetryAt_ = -1;
+    }
     else if (joined_) addressDeadline_ = -1;
     else if (addressDeadline_ < 0) addressDeadline_ = now_ + kAddressGraceMs;
     else if (now_ >= addressDeadline_) {
+      if (offline_) { restOffline(); return; }
       logEvent("router did not provide an address; starting the setup access point");
       beginAccessPoint();
       return;
@@ -355,6 +397,7 @@ void WifiService::linkTimers() {
     return;
   }
   if (!accessPoint_ && step_ == Step::SupplicantRunning && stationDeadline_ >= 0 && now_ >= stationDeadline_) {
+    if (offline_) { restOffline(); return; }
     logEvent("router unavailable; starting the setup access point");
     beginAccessPoint();
     return;
@@ -495,7 +538,8 @@ void WifiService::applyProfile() {
   accessPointRetryAt_ = -1;
   wantAccessPointClients_ = false;
   accessPointEmptyAt_ = -1;
-  joined_ = setupRequested_ = false;
+  joined_ = setupRequested_ = offline_ = false;
+  offlineRetryAt_ = -1;
   lostAt_ = -1;
   stationDeadline_ = now_ + kStationAttemptMs;
   addressDeadline_ = -1;
@@ -507,7 +551,8 @@ void WifiService::applyProfile() {
   link_ = WifiLink::Connecting;
   publish();
   switch (step_) {
-    case Step::Unconfigured: beginSupplicant(); break;
+    case Step::Unconfigured:
+    case Step::Offline: beginSupplicant(); break;
     case Step::SupplicantRunning: restartSupplicant(); break;
     case Step::Backoff:
       if (retryStage_ == Stage::Supplicant) retryAt_ = now_;
@@ -539,7 +584,8 @@ void WifiService::eraseCredentials() {
   pendingSsid_.clear();
   pendingCredentials_ = false;
   haveProfile_ = false;
-  joined_ = false;
+  joined_ = offline_ = false;
+  offlineRetryAt_ = -1;
   lostAt_ = -1;
   applyProfileAt_ = -1;
   stationDeadline_ = -1;
@@ -559,6 +605,7 @@ void WifiService::eraseCredentials() {
   rssi_ = 0;
   setLink(WifiLink::Unconfigured);
   if (step_ == Step::SupplicantRunning) beginAccessPoint();
+  else if (step_ == Step::Offline) beginSupplicant();
   else if (step_ == Step::Backoff && retryStage_ == Stage::Supplicant) retryAt_ = now_;
 }
 
@@ -866,6 +913,7 @@ int64_t WifiService::nextDeadlineMs() const {
   if (link_ == WifiLink::AccessPoint) earliest(best, accessPointRetryAt_);
   earliest(best, scan_.nextDeadlineMs());
   if (step_ == Step::Backoff) earliest(best, retryAt_);
+  if (step_ == Step::Offline) earliest(best, offlineRetryAt_);
   if (step_ == Step::SupplicantRunning) {
     earliest(best, session_.nextDeadlineMs(now_, commandWanted()));
     if (session_.isOpen()) {
@@ -957,6 +1005,9 @@ void WifiService::onTime(int64_t nowMs) {
         }
       }
       if (deadlineDue) fail(Stage::Modules, "wlan0 did not appear");
+      break;
+    case Step::Offline:
+      if (offlineRetryAt_ >= 0 && now_ >= offlineRetryAt_) beginSupplicant();
       break;
     case Step::Backoff:
       if (retryAt_ >= 0 && now_ >= retryAt_) enterStage(retryStage_);
@@ -1112,6 +1163,7 @@ const char* WifiService::stepName(Step step) {
     case Step::Unconfigured: return "unconfigured";
     case Step::SupplicantRunning: return "running";
     case Step::SupplicantRestarting: return "restarting";
+    case Step::Offline: return "offline";
     case Step::Backoff: return "backoff";
     case Step::Stopping: return "stopping";
     case Step::Stopped: return "stopped";

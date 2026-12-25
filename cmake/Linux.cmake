@@ -24,6 +24,7 @@ add_library(awtrix_ble STATIC "${LINUX_DIR}/ble/AdvData.cpp" "${LINUX_DIR}/ble/A
   "${LINUX_DIR}/ble/BondStore.cpp" "${LINUX_DIR}/ble/BleService.cpp" "${LINUX_DIR}/ble/Gamepad.cpp"
   "${LINUX_DIR}/ble/GamepadManager.cpp"
   "${LINUX_DIR}/ble/HidGamepad.cpp" "${LINUX_DIR}/ble/Ancs.cpp" "${LINUX_DIR}/ble/Ams.cpp"
+  "${LINUX_DIR}/ble/Cts.cpp"
   "${LINUX_DIR}/ble/IphoneLink.cpp")
 target_link_libraries(awtrix_ble PUBLIC awtrix_json awtrix_posix Threads::Threads PRIVATE awtrix_warnings)
 

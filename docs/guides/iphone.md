@@ -49,6 +49,13 @@ sends the artist and title of each song to Apple's public iTunes search. Turn **
 keep this to yourself. Without a cover, the clock shows the icon of the chosen app whose name matches
 the player, such as *Spotify*, or else a note.
 
+## Time
+
+The clock reads the iPhone's time when it connects, and once an hour after that. It uses it only
+while no [time server](../reference/system.md#time) has answered since the clock started, so a clock
+[without Wi-Fi](../getting-started/first-boot.md#offline) shows the right time too. Set your time
+zone under **System → Time**.
+
 ## Forget the iPhone
 
 To connect a different iPhone, or to stop for good, forget the iPhone on both sides:

@@ -112,6 +112,16 @@ While the hotspot is open and nobody is connected to it, the clock tries your sa
 every <!-- only esp32 esp32-s3 -->**30 seconds**<!-- /only --><!-- only tc002 -->**60 seconds**<!-- /only -->.<!-- only tc002 --> The hotspot may drop for a moment during a retry.<!-- /only -->
 While someone is connected to the hotspot, the retries pause.
 
+<!-- only tc002 -->
+## Use the clock without Wi-Fi {#offline}
+
+Press any of the three buttons or the knob while the display shows **`AP MODE`**. The hotspot closes
+and your apps run as usual, without the red dot. The clock tries your saved network for a moment
+every five minutes and goes back to normal once it has joined it. A restart shows `AP MODE` again.
+
+Without a network the clock takes the time from a [paired iPhone](../guides/iphone.md#time) in range.
+
+<!-- /only -->
 ## What works in setup mode
 
 The setup hotspot is only for Wi-Fi setup. You can save your Wi-Fi name, Wi-Fi password and

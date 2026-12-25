@@ -31,6 +31,8 @@ class Tc002KnobRouter {
     Tc002QuickSettings& quickSettings;
     tc002::voice::VoiceRuntime* voice;
     std::function<void()> setupAccessPoint;
+    // A key pressed on the setup screen; true when that screen was up and has been left.
+    std::function<bool()> leaveSetup;
   };
 
   explicit Tc002KnobRouter(const Targets& targets) : t_(targets) {}
@@ -45,6 +47,7 @@ class Tc002KnobRouter {
 
   Targets t_;
   Tc002SetupHold setupHold_;
+  Tc002SetupExit setupExit_;
 };
 
 }

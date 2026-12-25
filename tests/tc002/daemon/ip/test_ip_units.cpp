@@ -467,6 +467,25 @@ void testSntpClient() {
   check(!lines.empty() && lines.back().find("retry in 10 s") != std::string::npos, "failure is logged");
   client.stop();
   ::close(server);
+
+  FakeClock phoneClock;
+  phoneClock.realtime = 5 * second;
+  SntpClient phone(phoneClock, timing);
+  int phoneChanges = 0;
+  phone.synchronizedChanged = [&] { ++phoneChanges; };
+  phone.offer(serverTime);
+  check(phone.synchronized() && phoneChanges == 1 && phoneClock.steps.size() == 1, "a phone's time sets an unset clock");
+  phoneClock.realtime = serverTime;
+  phone.offer(serverTime + second / 2);
+  check(phoneClock.steps.size() == 1, "half a second is within the phone's own lag");
+  phone.offer(serverTime + 60 * second);
+  check(phoneClock.steps.size() == 2 && phoneChanges == 1, "a minute is not");
+  phone.setServer("127.0.0.1", nowMs());
+  phone.setOnline(true, nowMs());
+  check(phone.nextDeadlineMs() <= nowMs(), "once online a time server is asked at once");
+  phone.stop();
+  client.offer(serverTime + 60 * second);
+  check(clock.steps.size() == 1, "a server's time is not replaced by a phone's");
 }
 
 struct Record {

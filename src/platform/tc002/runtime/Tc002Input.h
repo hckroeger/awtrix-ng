@@ -41,6 +41,18 @@ class Tc002SetupHold {
   bool fired_ = false;
 };
 
+// A key pressed on the setup screen leaves that screen and does nothing else, its release included.
+class Tc002SetupExit {
+ public:
+  static constexpr int kKnob = 3;
+  // key: a button, or kKnob for the knob's push. leave() is asked on a press and says whether the
+  // setup screen was up. True when the edge is spent.
+  bool edge(int key, bool pressed, const std::function<bool()>& leave);
+
+ private:
+  int key_ = -1;
+};
+
 class Tc002Input {
  public:
   Tc002Input() = default;

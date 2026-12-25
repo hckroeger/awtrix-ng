@@ -37,6 +37,8 @@ bool IpService::stopped() const { return impl_->controller.stopped(); }
 
 void IpService::setServer(const std::string& server) { impl_->controller.setServer(server); }
 
+void IpService::offerClock(long long unixMs) { impl_->controller.offerClock(unixMs); }
+
 void IpService::setHostname(const std::string& hostname) { impl_->controller.setHostname(hostname); }
 
 void IpService::setStaticAddress(const tc002::StaticAddress& address) {

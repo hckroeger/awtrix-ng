@@ -86,6 +86,7 @@ class IpController {
   void requestStop(int64_t nowMs);
   bool stopped() const;
   void setServer(const std::string& server);
+  void offerClock(long long unixMs);
   void setHostname(const std::string& hostname);
   // A valid enabled address replaces udhcpc and is kept in IpOptions::staticFile for the next
   // start; anything else means DHCP.

@@ -128,6 +128,8 @@ enum class MessageType : uint8_t {
   Reboot,
   FactoryReset,
   SetupAccessPoint,
+  Offline,
+  Clock,
   WifiScan,
   WifiScanResult,
   UpdateReady,
@@ -153,6 +155,7 @@ struct SupervisorMessage {
   WifiCredentials wifi;
   std::string ntpServer;
   std::string hostname;
+  long long clockUnixMs = 0;
   StaticAddress address;
   std::vector<WifiNetwork> networks;
   bool hasUpdate = false;
@@ -180,6 +183,13 @@ std::string encodeAddress(const StaticAddress& address);
 std::string encodeReboot();
 std::string encodeFactoryReset();
 std::string encodeSetupAccessPoint();
+// Leave the setup access point and run without a network until the saved one is back.
+std::string encodeOffline();
+// The time a paired phone reports, for a clock no time server has set. Empty outside
+// kMinClockUnixMs..kMaxClockUnixMs.
+constexpr long long kMinClockUnixMs = 1577836800000LL;  // 2020
+constexpr long long kMaxClockUnixMs = 4102444800000LL;  // 2100
+std::string encodeClock(long long unixMs);
 std::string encodeWifiScan();
 // Keeps the leading valid networks, at most kMaxWifiScanNetworks and as many as fit one datagram.
 std::string encodeWifiScanResult(const std::vector<WifiNetwork>& networks);

@@ -65,7 +65,9 @@ class SupervisedRuntime : public DeviceFactsSource {
   void writeMembers(api::JsonWriter& json) const override;
   // GET /api/v1/system/wifi-scan as on ESP32: 202 while a scan runs, then the result once.
   int wifiScan(int64_t nowMs, std::string& body);
-  bool accessPoint() const { return network_.link == tc002::WifiLink::AccessPoint; }
+  bool accessPoint() const { return network_.link == tc002::WifiLink::AccessPoint && !offline_; }
+  // Leaves the setup screen: the apps run without a network. False when the setup screen is not up.
+  bool goOffline();
   bool networkConnected() const;
   void drawProvisioning(Canvas& canvas, const GfxFont& font, int64_t nowMs) const;
   bool reboot();
@@ -93,6 +95,8 @@ class SupervisedRuntime : public DeviceFactsSource {
   tc002::NetworkStatus network_;
   bool powerKnown_ = false, usbKnown_ = false;
   bool networkKnown_ = false;
+  // Chosen on the setup screen; ends when the clock is on a network again.
+  bool offline_ = false;
   Scan scan_ = Scan::Idle;
   int64_t scanStartedMs_ = 0;
   std::vector<tc002::WifiNetwork> scanResult_;

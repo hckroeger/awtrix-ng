@@ -83,5 +83,15 @@ int main() {
         "a short press during the intro asks nothing");
   awtrix::Tc002SetupHold late;
   check(late.button(1, true, true, 0) && !late.tick(false, 2500), "a hold the intro does not outlast asks nothing");
+
+  awtrix::Tc002SetupExit exit;
+  bool setupScreen = false;
+  const auto leave = [&] { return std::exchange(setupScreen, false); };
+  check(!exit.edge(1, true, leave) && !exit.edge(1, false, leave), "without the setup screen a press is a normal one");
+  check(!exit.edge(0, true, leave), "a key held before");
+  setupScreen = true;
+  check(exit.edge(1, true, leave) && !setupScreen, "a press on the setup screen leaves it");
+  check(!exit.edge(0, false, leave), "another key's release stays normal");
+  check(exit.edge(1, false, leave) && !exit.edge(1, true, leave), "its own release is spent, the next press is not");
   std::puts("TC002 input contracts passed: ordered edges, knob detents and push, optional knob, overflow");
 }

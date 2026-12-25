@@ -708,6 +708,10 @@ void IpController::setServer(const std::string& server) {
   if (started_) sntp_.setServer(wanted, nowMs_);
 }
 
+void IpController::offerClock(long long unixMs) {
+  if (started_ && !stopping_) sntp_.offer(static_cast<int64_t>(unixMs) * 1000000);
+}
+
 void IpController::loadStatic() {
   std::string text, error;
   DhcpRecord record;

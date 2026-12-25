@@ -162,13 +162,25 @@ void SupervisedRuntime::applyPower(const tc002::PowerStatus& power) {
   if (onBatteryAppeared_) onBatteryAppeared_();
 }
 
+bool SupervisedRuntime::goOffline() {
+  if (!accessPoint() || !link_.send(tc002::encodeOffline())) return false;
+  logf("wifi: offline, chosen on the setup screen");
+  offline_ = true;
+  applyNetwork(tc002::NetworkStatus(network_));
+  return true;
+}
+
 void SupervisedRuntime::applyNetwork(const tc002::NetworkStatus& network) {
   const bool wasConnected = networkConnected();
+  // The supervisor opens no access point while offline: one that comes back means it refused.
+  if (network.link == tc002::WifiLink::Connected ||
+      (network.link == tc002::WifiLink::AccessPoint && network_.link != tc002::WifiLink::AccessPoint))
+    offline_ = false;
   network_ = network;
   networkKnown_ = true;
   const std::string& ssid = network.ssid.empty() ? config_.wifiSsid : network.ssid;
   RuntimeState& rt = engine_.state().runtime();
-  net::applyWifiAssoc(rt.wifi, wifiAssociation(network), network.link != tc002::WifiLink::Unconfigured, ssid,
+  net::applyWifiAssoc(rt.wifi, wifiAssociation(network), network.link != tc002::WifiLink::Unconfigured && !offline_, ssid,
                       network.ipv4);
   rt.wifiRssi = networkConnected() ? network.rssi : 0;
   if (networkConnected() && !wasConnected) {
@@ -232,7 +244,7 @@ bool SupervisedRuntime::networkConnected() const {
 void SupervisedRuntime::drawProvisioning(Canvas& canvas, const GfxFont& font, int64_t nowMs) const {
   canvas.clear(0);
   text::drawCentered(canvas, font, "AP MODE", 6, launcher::style::kCyan);
-  const std::string line = network_.ssid + "   " TC002_AP_ADDRESS "   ";
+  const std::string line = network_.ssid + "   " TC002_AP_ADDRESS "   BUTTON: OFFLINE   ";
   const int span = std::max(1, text::width(font, line));
   const int x = canvas.width() - static_cast<int>((nowMs / 65) % (canvas.width() + span));
   text::drawText(canvas, font, x, canvas.height() - 1, line, 0xFFFFFFu);

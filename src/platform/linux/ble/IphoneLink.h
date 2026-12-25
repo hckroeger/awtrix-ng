@@ -9,6 +9,7 @@
 #include "platform/linux/ble/Ams.h"
 #include "platform/linux/ble/Ancs.h"
 #include "platform/linux/ble/BleHub.h"
+#include "platform/linux/ble/Cts.h"
 
 namespace awtrix::ble {
 
@@ -26,7 +27,7 @@ struct IphoneStatus {
 
 // What the link reports to the main loop, in the order it happened.
 struct IphoneEvent {
-  enum class Kind : uint8_t { Phone, Notification, Music };
+  enum class Kind : uint8_t { Phone, Notification, Music, Time };
   Kind kind = Kind::Notification;
   // Phone: the phone to remember from now on, and its name.
   Address phone;
@@ -35,6 +36,8 @@ struct IphoneEvent {
   // Music: the player at the moment the event was made, its elapsedAtMs meaningless across the
   // thread boundary; nothing plays once the phone is gone.
   ams::Playback music;
+  // Time: the phone's local date and time.
+  cts::LocalTime time;
 };
 
 struct IphoneConfig {
@@ -66,6 +69,8 @@ class IphoneLink {
   static constexpr int64_t kRetryMs = 2000;
   static constexpr int64_t kRetryMaxMs = 60000;
   static constexpr int64_t kRequestTimeoutMs = 3000;
+  static constexpr int64_t kTimeEveryMs = 3600000;
+  static constexpr int64_t kTimeRetryMs = 60000;
   static constexpr std::size_t kPendingMax = 16;
   static constexpr std::size_t kEventsMax = 64;
 
@@ -100,6 +105,8 @@ class IphoneLink {
   void publish(IphoneState state);
   void emit(IphoneEvent event);
   void clearMusic();
+  void readTime();
+  void onTime(const BleEvent& e, const std::string& error);
   void emitMusic();
   std::string call(const char* op, const std::string& args, uint32_t id);
   std::string target(const char* service, const char* characteristic, const Bytes& data = {}) const;
@@ -123,7 +130,9 @@ class IphoneLink {
   int failures_ = 0;
   uint32_t lastId_ = 0;
   uint32_t advertId_ = 0, connId_ = 0, dataId_ = 0, noticeId_ = 0, updateId_ = 0;
-  uint32_t trackSetupId_ = 0, playerSetupId_ = 0, nameId_ = 0, requestId_ = 0;
+  uint32_t trackSetupId_ = 0, playerSetupId_ = 0, nameId_ = 0, requestId_ = 0, timeId_ = 0;
+  int64_t timeAt_ = -1;
+  bool timeFailed_ = false;
 
   std::deque<uint32_t> pending_;
   ancs::Assembler assembler_;

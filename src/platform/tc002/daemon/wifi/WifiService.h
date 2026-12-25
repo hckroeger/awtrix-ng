@@ -57,6 +57,7 @@ class WifiService : public Service, public WifiControl {
   void eraseCredentials() override;
   void scan(ScanDone done) override;
   void openSetupAccessPoint() override;
+  void goOffline() override;
 
   // Secret-free snapshot for status replies; never contains the passphrase or PSK.
   std::string statusJson() const;
@@ -69,7 +70,7 @@ class WifiService : public Service, public WifiControl {
   enum class Step : uint8_t {
     Idle, AdbDisableTcp, AdbStopDaemon, AdbAwaitStopped, AdbStartDaemon, AdbAwaitStarted, AdbSettle,
     StockStop, StockAwaitStopped, LoadBsp, LoadFdrv, AwaitInterface, Unconfigured,
-    SupplicantRunning, SupplicantRestarting, Backoff, Stopping, Stopped
+    SupplicantRunning, SupplicantRestarting, Offline, Backoff, Stopping, Stopped
   };
   enum class Stage : uint8_t { Adb, Stock, Modules, Supplicant };
   enum class AdbPolicy : uint8_t { NotRun, Pending, UsbOnly, TcpListening, Kept, Failed };
@@ -91,6 +92,7 @@ class WifiService : public Service, public WifiControl {
   void beginSupplicant();
   void beginAccessPoint();
   void linkTimers();
+  void restOffline();
   bool haveAddress() const;
   int64_t nextAccessPointRetry() const;
   void fail(Stage retry, const std::string& reason);
@@ -172,6 +174,10 @@ class WifiService : public Service, public WifiControl {
   // The setup access point was asked for: it stays open without router retries until new
   // credentials arrive or the clock restarts.
   bool setupRequested_ = false;
+  // Asked to run without a network: no setup access point, no supplicant between two short tries of
+  // the saved network, until that one is joined or the clock restarts.
+  bool offline_ = false;
+  int64_t offlineRetryAt_ = -1;
   int64_t lostAt_ = -1;
   int lastRejectStatus_ = -1;
   bool probeHidden_ = false;

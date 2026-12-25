@@ -252,6 +252,7 @@ capacity), `power`, `network`, `time`, `bluetooth`, `microphonePcm`, `microphone
 `wifiScanResult` and `log`. The runtime sends `hello`, `ready` (board, panel size and input, once its
 HTTP listener is bound and its first frame is on the panel), `wifi` (credentials from the web UI),
 `ntp`, `hostname`, `address` (the fixed IPv4 setup, or DHCP), `reboot`, `factoryReset`, `wifiScan`,
+`offline` (a key on the setup screen), `clock` (a paired phone's time),
 `bluetooth`, `microphonePcmRequest`, `microphoneStreamControl` and `updateReady`. The daemon's `hello`
 goes first in every snapshot. When the channel closes, the runtime saves its state and stops.
 

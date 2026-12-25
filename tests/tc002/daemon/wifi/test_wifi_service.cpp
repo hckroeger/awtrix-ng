@@ -894,6 +894,64 @@ void testSetupAccessPointOnRequest() {
   removeTree(root);
 }
 
+void testOffline() {
+  const std::string root = makeRoot("offline");
+  storeProfile(root, "Home");
+  Harness h(root, true);
+  h.system->interface = true;
+  h.system->stock = false;
+  h.system->supplicant.status = "wpa_state=SCANNING\n";
+  check(h.service->start(h.now), "start away from the router");
+  h.run(15500);
+  h.system->supplicant.status = "wpa_state=COMPLETED\nmode=AP\nssid=clock\n";
+  h.run(6000);
+  check(h.network().link == WifiLink::AccessPoint && h.system->supplicants.size() == 2, "the setup AP opens");
+  h.service->goOffline();
+  h.system->supplicant.status = "wpa_state=SCANNING\n";
+  h.run(1000);
+  check(h.network().link == WifiLink::Disconnected && h.system->supplicants.size() == 2 && h.system->live < 0,
+        "offline ends the setup AP and its supplicant");
+  h.service->goOffline();
+  h.run(290000);
+  check(h.system->supplicants.size() == 2, "nothing runs for five minutes");
+  h.run(12000);
+  check(h.system->supplicants.size() == 3 && !contains(h.system->configs.back(), "\tmode=2\n"),
+        "then the saved network is tried");
+  h.run(20000);
+  check(h.network().link == WifiLink::Disconnected && h.system->supplicants.size() == 3 && h.system->live < 0,
+        "a failed try goes back to rest, without a setup AP");
+  h.run(285000);
+  h.system->supplicant.status = "wpa_state=COMPLETED\nssid=Home\n";
+  h.run(20000);
+  check(h.network().link == WifiLink::Connected && h.system->supplicants.size() == 4, "back home the clock joins");
+  awtrix::tc002::NetworkStatus joined = h.network();
+  joined.ipv4 = "192.168.1.20";
+  h.state.setNetwork(joined);
+  h.run(11000);
+  h.system->supplicant.status = "wpa_state=SCANNING\n";
+  h.system->supplicant.event("<3>CTRL-EVENT-DISCONNECTED bssid=00:11:22:33:44:55 reason=4");
+  h.run(60000);
+  check(h.network().link == WifiLink::Disconnected && h.system->supplicants.size() == 4 && h.system->live >= 0,
+        "and a later loss is an ordinary one");
+  removeTree(root);
+
+  const std::string blank = makeRoot("offline-new");
+  Harness fresh(blank, true);
+  fresh.system->interface = true;
+  fresh.system->stock = false;
+  fresh.system->supplicant.status = "wpa_state=COMPLETED\nmode=AP\nssid=clock\n";
+  check(fresh.service->start(fresh.now), "start without a network");
+  fresh.run(1000);
+  fresh.service->goOffline();
+  fresh.run(700000);
+  check(fresh.system->live < 0 && fresh.system->supplicants.size() == 1, "without a saved network nothing is tried");
+  check(fresh.service->setCredentials({"Home", "password1"}), "a network saved over USB");
+  fresh.run(1500);
+  check(fresh.system->supplicants.size() == 2 && !contains(fresh.system->configs.back(), "\tmode=2\n"),
+        "ends offline at once");
+  removeTree(blank);
+}
+
 void testDisconnectsAreLogged() {
   const std::string root = makeRoot("drop-log");
   const std::string logPath = root + "/daemon.log";
@@ -1476,6 +1534,7 @@ int main() {
   testOtherNetworkNeedsItsOwnAddress();
   testAccessPointWaitsForLatestCredentials();
   testSetupAccessPointOnRequest();
+  testOffline();
   testDisconnectsAreLogged();
   testEraseCredentials();
   testAdbFailClosed();

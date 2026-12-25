@@ -36,6 +36,7 @@ class IpService : public Service, public TimeControl, public HostnameControl, pu
   bool stopped() const override;
 
   void setServer(const std::string& server) override;
+  void offerClock(long long unixMs) override;
   void setHostname(const std::string& hostname) override;
   void setStaticAddress(const tc002::StaticAddress& address) override;
 

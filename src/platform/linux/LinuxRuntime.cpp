@@ -451,6 +451,8 @@ void LinuxRuntime::composeExtensions() {
     iphoneOptions.panel.appFont = awtrixFontCatalog().find(iphone::kAppFont) != nullptr;
     iphoneOptions.path = host::hostPath("/iphone.json");
     iphoneOptions.log = [](const std::string& line) { logf("%s", line.c_str()); };
+    if (o_.supervised)
+      iphoneOptions.phoneTime = [this](long long unixMs) { link_.send(tc002::encodeClock(unixMs)); };
     coverFetch_.begin();
     iphoneBridge_ = std::make_unique<iphone::IphoneBridge>(*bleService_, engine(), engine(), &coverFetch_,
                                                            std::move(iphoneOptions));
@@ -584,7 +586,7 @@ int LinuxRuntime::startServices() {
     if (!o_.supervised) return;
     logf("wifi: select held during the intro, asking for the setup hotspot");
     if (!link_.send(tc002::encodeSetupAccessPoint())) logf("wifi: the supervisor channel refused the request");
-  }});
+  }, [this] { return o_.supervised && supervision_->goOffline(); }});
   bindPlatformCommands();
   return -1;
 }

@@ -83,6 +83,17 @@ bool Tc002SetupHold::tick(bool intro, int64_t now) {
   return true;
 }
 
+bool Tc002SetupExit::edge(int key, bool pressed, const std::function<bool()>& leave) {
+  if (pressed) {
+    if (!leave || !leave()) return false;
+    key_ = key;
+    return true;
+  }
+  if (key != key_) return false;
+  key_ = -1;
+  return true;
+}
+
 Tc002Input::~Tc002Input() {
   if (keys_ >= 0) close(keys_);
   if (knob_ >= 0) close(knob_);

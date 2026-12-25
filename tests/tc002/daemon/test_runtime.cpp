@@ -81,6 +81,8 @@ class FakeControls : public WifiControl, public TimeControl, public HostnameCont
   }
   void eraseCredentials() override { calls.push_back("erase"); }
   void openSetupAccessPoint() override { calls.push_back("setup access point"); }
+  void goOffline() override { calls.push_back("offline"); }
+  void offerClock(long long unixMs) override { calls.push_back("clock " + std::to_string(unixMs)); }
   void scan(ScanDone done) override {
     calls.push_back("scan");
     pendingScan = std::move(done);
@@ -574,11 +576,14 @@ void healthyRun() {
            "{\"v\":2,\"type\":\"hostname\",\"name\":\"clock2\"}\n"
            "{\"v\":2,\"type\":\"wifiScan\"}\n"
            "{\"v\":2,\"type\":\"setupAccessPoint\"}\n"
+           "{\"v\":2,\"type\":\"offline\"}\n"
+           "{\"v\":2,\"type\":\"clock\",\"unixMs\":1798207747500}\n"
            "{\"v\":2,\"type\":\"factoryReset\"}\n");
-  check(rig.until([&] { return rig.controls.calls.size() >= 7; }, 2000), "runtime commands dispatched");
+  check(rig.until([&] { return rig.controls.calls.size() >= 9; }, 2000), "runtime commands dispatched");
   rig.settle(100);
   check(rig.controls.calls == std::vector<std::string>({"wifi Home hunter22", "ntp time.example", "hostname clock",
-                                                        "hostname clock2", "scan", "setup access point", "erase"}),
+                                                        "hostname clock2", "scan", "setup access point", "offline",
+                                                        "clock 1798207747500", "erase"}),
         "runtime commands dispatched in order; repeated values are idempotent");
   check(rig.running() && rig.state.power().batteryPercent == 50, "malformed and wrong-direction messages ignored");
   check(static_cast<bool>(rig.controls.pendingScan), "scan handed to the Wi-Fi service");
@@ -590,7 +595,7 @@ void healthyRun() {
         }, 2000),
         "scan result delivered to the runtime");
   rig.send("{\"v\":2,\"type\":\"wifiScan\"}\n");
-  check(rig.until([&] { return rig.controls.calls.size() == 8 && rig.controls.calls.back() == "scan"; }, 2000),
+  check(rig.until([&] { return rig.controls.calls.size() == 10 && rig.controls.calls.back() == "scan"; }, 2000),
         "second scan requested");
   const auto staleScan = rig.controls.pendingScan;
 

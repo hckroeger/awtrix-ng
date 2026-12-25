@@ -197,9 +197,9 @@ void SntpClient::setOnline(bool online, int64_t nowMs) {
     nextAttemptMs_ = -1;
     return;
   }
-  if (!synchronized_ || nextAttemptMs_ < 0) {
+  if (!serverAnswered_ || nextAttemptMs_ < 0) {
     retryMs_ = 0;
-    nextAttemptMs_ = synchronized_ ? nowMs + timing_.pollMs : nowMs;
+    nextAttemptMs_ = serverAnswered_ ? nowMs + timing_.pollMs : nowMs;
   }
 }
 
@@ -350,6 +350,22 @@ void SntpClient::readReply(int64_t nowMs) {
   }
 }
 
+void SntpClient::offer(int64_t unixNs) {
+  if (serverAnswered_) return;
+  const int64_t offset = unixNs - clock_.realtimeNs();
+  const int64_t magnitude = offset < 0 ? -offset : offset;
+  // The phone's answer is late by a varying moment, so a clock it has set is left alone within a second.
+  if (synchronized_ && magnitude <= timing_.stepThresholdNs) return;
+  if (!clock_.step(offset)) {
+    note(std::string("clock adjustment: ") + std::strerror(errno));
+    return;
+  }
+  note("time from the paired phone, offset " + std::to_string(offset / 1000000) + " ms");
+  if (synchronized_) return;
+  synchronized_ = true;
+  if (synchronizedChanged) synchronizedChanged();
+}
+
 void SntpClient::succeed(const sntp::Sample& result, int64_t nowMs) {
   cancel();
   const int64_t magnitude = result.offsetNs < 0 ? -result.offsetNs : result.offsetNs;
@@ -364,6 +380,7 @@ void SntpClient::succeed(const sntp::Sample& result, int64_t nowMs) {
        std::to_string(result.delayNs / 1000000) + " ms");
   retryMs_ = 0;
   failures_ = 0;
+  serverAnswered_ = true;
   nextAttemptMs_ = nowMs + timing_.pollMs;
   if (!synchronized_) {
     synchronized_ = true;
